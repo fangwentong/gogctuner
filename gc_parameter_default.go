@@ -3,7 +3,7 @@
 
 package gogctuner
 
-// setGCParameter set GC parameters
-func setGCParameter(oldConfig, newConfig Config, logger Logger) {
-	adjustGOGCByMemoryLimit(oldConfig, newConfig, logger)
+// setGCParameter set GC parameters. Returns nil if the config was applied.
+func setGCParameter(oldConfig, newConfig Config, logger Logger) error {
+	return adjustGOGCByMemoryLimit(oldConfig, newConfig, logger)
 }
