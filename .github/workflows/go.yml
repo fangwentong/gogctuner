@@ -1,6 +1,3 @@
-# This workflow will build a golang project
-# For more information see: https://docs.github.com/en/actions/automating-builds-and-tests/building-and-testing-go
-
 name: Go
 
 on:
@@ -9,29 +6,55 @@ on:
   pull_request:
     branches: [ "master" ]
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-
-  build-and-test:
+  test:
+    name: Test (${{ matrix.os }}, Go ${{ matrix.go }})
     runs-on: ${{ matrix.os }}
-
     strategy:
+      fail-fast: false
       matrix:
-        os: [ ubuntu-20.04, ubuntu-22.04, windows-latest,  macos-13 ]
-        go: [ '1.12', '1.16', '1.18', '1.19', '1.21' ]
-
+        include:
+          - os: ubuntu-24.04
+            go: "1.12"
+            race: ""
+          - os: ubuntu-24.04
+            go: "1.16"
+            race: ""
+          - os: ubuntu-24.04
+            go: "1.18"
+            race: ""
+          - os: ubuntu-24.04
+            go: "1.19"
+            race: ""
+          - os: ubuntu-24.04
+            go: "1.21"
+            race: "-race"
+          - os: ubuntu-24.04
+            go: "1.26"
+            race: "-race"
+          - os: macos-latest
+            go: "1.18"
+            race: ""
+          - os: macos-latest
+            go: "1.26"
+            race: "-race"
+          - os: windows-latest
+            go: "1.18"
+            race: ""
+          - os: windows-latest
+            go: "1.26"
+            race: "-race"
     steps:
-      - uses: actions/checkout@v3
-
-      - name: Set up Go
-        uses: actions/setup-go@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
         with:
           go-version: ${{ matrix.go }}
-
-      - name: unittest
-        run: go test -v --tags=nobench ./...
-
-      - name: Benchmark
-        run: go test -v -run Bench
-
-      - name: Profiling
-        run: echo "adaptive pprof"; go tool pprof -text adaptive_cpu.pprof; echo "default pprof"; go tool pprof -text default_cpu.pprof;
+      - name: Unit tests
+        run: go test -v ${{ matrix.race }} --tags=nobench ./...

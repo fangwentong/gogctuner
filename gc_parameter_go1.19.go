@@ -10,45 +10,50 @@ import (
 	"runtime/debug"
 )
 
-// setGCParameter sets the GC parameters
-func setGCParameter(oldConfig, newConfig Config, logger Logger) {
+// setGCParameter sets the GC parameters. Returns true if the config was applied.
+func setGCParameter(oldConfig, newConfig Config, logger Logger) bool {
 	if reflect.DeepEqual(oldConfig, newConfig) {
 		// The config has no change
-		return
+		return true
 	}
 	if newConfig.MaxRAMPercentage > 0 {
 		memLimit, err := getMemoryLimit()
 		if err != nil {
 			logger.Errorf("gctuner: failed to adjust GC, get memory limit err: %v", err.Error())
-			return
+			return false
 		}
 		limit := int64(newConfig.MaxRAMPercentage / 100.0 * float64(memLimit))
+		if limit < minHeapSize {
+			logger.Errorf("gctuner: computed memory limit %d bytes is below minimum %d bytes", limit, minHeapSize)
+			return false
+		}
 		gogc := newConfig.GOGC
 		if gogc == 0 { // gogc is not set
 			gogc = -1 // Disable GC unless the memory limit is reached
 		}
-		debug.SetGCPercent(gogc)
+		// Set memory limit BEFORE adjusting GOGC (especially GOGC=-1) so GC is never momentarily unbounded.
 		debug.SetMemoryLimit(limit)
+		debug.SetGCPercent(gogc)
 		logger.Logf("gctuner: set memory limit %v", printMemorySize(uint64(limit)))
-		return
+		return true
 	}
 
 	if oldConfig.MaxRAMPercentage != 0 {
-		// The config has been changed, reset the memory limit and GOGC
+		// Restore GOGC BEFORE resetting GOMEMLIMIT to default/unlimited so GC is never momentarily disabled.
+		setGOGCOrDefault(newConfig.GOGC, logger)
 		defaultMemLimit := readGOMEMLIMIT(logger)
 		if defaultMemLimit != 0 {
 			logger.Logf("gctuner: reset memory limit %v", printMemorySize(uint64(defaultMemLimit)))
 			debug.SetMemoryLimit(defaultMemLimit)
 		}
-		// reset GOGC
-		setGOGCOrDefault(newConfig.GOGC, logger)
-		return
+		return true
 	}
 
 	// Set the GOGC value
 	if newConfig.GOGC != oldConfig.GOGC {
 		setGOGCOrDefault(newConfig.GOGC, logger)
 	}
+	return true
 }
 
 // readGOMEMLIMIT reads the GOMEMLIMIT value
@@ -61,7 +66,7 @@ func readGOMEMLIMIT(logger Logger) int64 {
 	n, ok := parseByteCount(p)
 	if !ok {
 		// shouldn't be here, the `runtime.readGOMEMLIMIT` would exit the process in advance
-		logger.Errorf("GOMEMLIMIT=", p, "\n")
+		logger.Errorf("GOMEMLIMIT=%s", p)
 		logger.Errorf("malformed GOMEMLIMIT; see `go doc runtime/debug.SetMemoryLimit`")
 		return math.MaxInt64
 	}

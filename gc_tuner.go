@@ -151,8 +151,9 @@ func (a *adaptiveGCHandler) checkAndSetNextGCConfig() {
 	}
 
 	oldConfig, _ := a.prevConfig.Load().(Config)
-	setGCParameter(oldConfig, newConfig, a.logger)
-	a.prevConfig.Store(newConfig)
+	if setGCParameter(oldConfig, newConfig, a.logger) {
+		a.prevConfig.Store(newConfig)
+	}
 }
 
 func (a *adaptiveGCHandler) watchConfigUpdate() {
@@ -161,13 +162,8 @@ func (a *adaptiveGCHandler) watchConfigUpdate() {
 		return
 	}
 	for range configUpdateCh {
-		newVal, _ := a.configurator.GetConfig()
-		oldVal, _ := a.prevConfig.Load().(Config)
-		if reflect.DeepEqual(newVal, oldVal) {
-			// The config has no change
-			continue
-		}
-		// The config has been changed
+		// Always notify handleConfigTask; deduplication happens on the single worker goroutine
+		// so concurrent updates/reverts cannot race with prevConfig.
 		select {
 		case a.ch <- struct{}{}:
 		default:
