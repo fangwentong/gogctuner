@@ -1,7 +1,6 @@
 package memory
 
 import (
-	"fmt"
 	"github.com/fangwentong/gogctuner/internal/cgroup"
 	"github.com/pbnjay/memory"
 )
@@ -9,7 +8,7 @@ import (
 func sysTotalMemory() uint64 {
 	totalMem := memory.TotalMemory()
 	if totalMem == 0 {
-		panic(fmt.Sprintf("FATAL: cannot determine system memory"))
+		return 0
 	}
 	mem := cgroup.GetMemoryLimit()
 	if mem <= 0 || int64(int(mem)) != mem || uint64(mem) > totalMem {
@@ -25,6 +24,9 @@ func sysTotalMemory() uint64 {
 
 func sysFreeMemory() uint64 {
 	total := sysTotalMemory()
+	if total == 0 {
+		return memory.FreeMemory()
+	}
 	usage := cgroup.GetMemoryUsage()
 	if usage <= 0 || int64(int(usage)) != usage || uint64(usage) > total {
 		return memory.FreeMemory()
