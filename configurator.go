@@ -32,6 +32,6 @@ func (g *gcConfigurator) SetConfig(value Config) {
 	case g.configUpdateCh <- struct{}{}:
 		log.Printf("gctuner: gc config update event dispatched, config: %+v", value)
 	default:
-		log.Printf("gctuner: gc config update event is dropped due to previous task not done, config: %+v", value)
+		log.Printf("gctuner: gc config updated (coalesced with pending update), config: %+v", value)
 	}
 }
