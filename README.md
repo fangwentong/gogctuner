@@ -30,13 +30,17 @@ Use static configuration by setting the `MaxRAMPercentage` at the initialization
 package main
 
 import (
+  "log"
+
   "github.com/fangwentong/gogctuner"
 )
 
 func main() {
-  gogctuner.EnableGCTuner(
-    gogctuner.WithStaticConfig(gogctuner.Config{MaxRAMPercentage: 90}),
-  )
+  if err := gogctuner.EnableGCTuner(
+    gogctuner.WithStaticConfig(gogctuner.Config{MaxRAMPercentage: 75}),
+  ); err != nil {
+    log.Printf("enable gctuner failed: %v", err)
+  }
   // Your application code here
 }
 
