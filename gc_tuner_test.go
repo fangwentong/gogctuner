@@ -66,3 +66,35 @@ func testGcConfigCheck(t *testing.T, maxRamPercentage float64, expectValid bool)
 		t.Errorf("%f for MaxRAMPercentage should be %s", maxRamPercentage, expect)
 	}
 }
+
+type countLogger struct {
+	errors []string
+}
+
+func (l *countLogger) Logf(format string, v ...interface{}) {}
+func (l *countLogger) Errorf(format string, v ...interface{}) {
+	l.errors = append(l.errors, format)
+}
+
+func TestLogDedupErrorPreventsPerGCSpam(t *testing.T) {
+	logger := &countLogger{}
+	h := &adaptiveGCHandler{
+		configurator: staticConfigurator{config: Config{MaxRAMPercentage: 150}},
+		logger:       logger,
+	}
+	// Repeated identical errors across multiple GC ticks should only log once.
+	h.checkAndSetNextGCConfig()
+	h.checkAndSetNextGCConfig()
+	h.checkAndSetNextGCConfig()
+	if len(logger.errors) != 1 {
+		t.Fatalf("expected 1 deduplicated error log, got %d", len(logger.errors))
+	}
+	// After a valid config succeeds, lastErr resets so a later error logs again.
+	h.configurator = staticConfigurator{config: Config{GOGC: 100}}
+	h.checkAndSetNextGCConfig()
+	h.configurator = staticConfigurator{config: Config{MaxRAMPercentage: 150}}
+	h.checkAndSetNextGCConfig()
+	if len(logger.errors) != 2 {
+		t.Fatalf("expected 2 error logs after recovery+re-failure, got %d", len(logger.errors))
+	}
+}

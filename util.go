@@ -19,21 +19,21 @@ const (
 )
 
 // setGCParameter sets GC parameters
-func adjustGOGCByMemoryLimit(oldConfig, newConfig Config, logger Logger) {
+func adjustGOGCByMemoryLimit(oldConfig, newConfig Config, logger Logger) error {
 	if newConfig.MaxRAMPercentage > 0 {
 		// If MaxRAMPercentage is set, adjust GOGC based on the current heap size and the target memory limit
 		maxGOGC := goGCNoLimit
 		if newConfig.GOGC > 0 {
 			maxGOGC = float64(newConfig.GOGC)
 		}
-		getCurrentPercentAndChangeGOGC(newConfig.MaxRAMPercentage, maxGOGC, logger)
-		return
+		return getCurrentPercentAndChangeGOGC(newConfig.MaxRAMPercentage, maxGOGC, logger)
 	}
 	if reflect.DeepEqual(oldConfig, newConfig) {
-		return
+		return nil
 	}
 	// If MaxRAMPercentage is not set, set a static GOGC
 	setGOGCOrDefault(newConfig.GOGC, logger)
+	return nil
 }
 
 func setGOGCOrDefault(gogc int, logger Logger) {
@@ -62,11 +62,10 @@ func readGOGC() int {
 	return 100
 }
 
-func getCurrentPercentAndChangeGOGC(memoryLimitInPercent float64, maxGOGC float64, logger Logger) {
+func getCurrentPercentAndChangeGOGC(memoryLimitInPercent float64, maxGOGC float64, logger Logger) error {
 	totalMemSize, err := getMemoryLimit()
 	if err != nil {
-		logger.Errorf("gctuner: failed to adjust GC, get memory limit err: %v", err.Error())
-		return
+		return fmt.Errorf("gctuner: failed to adjust GC, get memory limit err: %v", err.Error())
 	}
 
 	liveHeapSize := memory.GetLiveDatasetSize()
@@ -78,6 +77,7 @@ func getCurrentPercentAndChangeGOGC(memoryLimitInPercent float64, maxGOGC float6
 		memoryLimitInPercent, printMemorySize(uint64(memoryLimitInPercent/100*float64(totalMemSize))),
 		newgogc, printMemorySize(liveHeapSize))
 	debug.SetGCPercent(newgogc)
+	return nil
 }
 
 func getGOGC(memoryLimitInPercent float64, totalMemSize uint64, liveSize float64, maxGOGC float64) int {

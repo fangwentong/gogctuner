@@ -123,6 +123,7 @@ type adaptiveGCHandler struct {
 	logger       Logger
 
 	prevConfig atomic.Value
+	lastErr    string // deduplicates repeated error logs on GC ticks; only accessed by startup/single worker
 	ch         chan interface{}
 }
 
@@ -139,19 +140,31 @@ func (a *adaptiveGCHandler) installGCHook() {
 	r = nil
 }
 
+func (a *adaptiveGCHandler) logDedupError(msg string) {
+	if msg == a.lastErr {
+		return
+	}
+	a.lastErr = msg
+	a.logger.Errorf("%s", msg)
+}
+
 func (a *adaptiveGCHandler) checkAndSetNextGCConfig() {
 	newConfig, err := a.configurator.GetConfig()
 	if err != nil {
-		a.logger.Errorf("get gc config error: %v", err)
+		a.logDedupError(fmt.Sprintf("get gc config error: %v", err))
 		return
 	}
 	if err = newConfig.CheckValid(); err != nil {
-		a.logger.Errorf("check gc config error: %v", err)
+		a.logDedupError(fmt.Sprintf("check gc config error: %v", err))
 		return
 	}
 
 	oldConfig, _ := a.prevConfig.Load().(Config)
-	setGCParameter(oldConfig, newConfig, a.logger)
+	if err = setGCParameter(oldConfig, newConfig, a.logger); err != nil {
+		a.logDedupError(err.Error())
+		return
+	}
+	a.lastErr = ""
 	a.prevConfig.Store(newConfig)
 }
 
@@ -161,13 +174,8 @@ func (a *adaptiveGCHandler) watchConfigUpdate() {
 		return
 	}
 	for range configUpdateCh {
-		newVal, _ := a.configurator.GetConfig()
-		oldVal, _ := a.prevConfig.Load().(Config)
-		if reflect.DeepEqual(newVal, oldVal) {
-			// The config has no change
-			continue
-		}
-		// The config has been changed
+		// Always notify handleConfigTask; deduplication happens on the single worker goroutine
+		// so concurrent updates/reverts cannot race with prevConfig.
 		select {
 		case a.ch <- struct{}{}:
 		default:
